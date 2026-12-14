@@ -1,0 +1,16 @@
+<resources>
+    <style name="MiclashLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F3F5FA</item>
+        <item name="android:colorAccent">#484ADD</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:navigationBarColor">#F3F5FA</item>
+        <item name="android:statusBarColor">#F3F5FA</item>
+    </style>
+    <style name="MiclashDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0C0E16</item>
+        <item name="android:colorAccent">#A2AFFF</item>
+        <item name="android:navigationBarColor">#0C0E16</item>
+        <item name="android:statusBarColor">#0C0E16</item>
+    </style>
+</resources>
