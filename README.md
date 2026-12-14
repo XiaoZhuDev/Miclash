@@ -2,6 +2,8 @@
 
 Android 上的开源网络客户端。把实时速率、当前策略和连接状态放在同一屏里。
 
+**[下载 Android 安装包](https://github.com/hunnsyueraa/Miclash/releases/download/v2.0.0/Miclash-2.0.0-arm64.apk)**　·　[版本说明与校验文件](https://github.com/hunnsyueraa/Miclash/releases/tag/v2.0.0)　·　[动效预览](https://github.com/hunnsyueraa/Miclash/releases/download/v2.0.0/Miclash-Motion.png)
+
 ![Miclash 连接卡片的离线渲染示意](docs/dashboard.png)
 
 *上图为动效设计的离线渲染，未使用真实连接数据。*
