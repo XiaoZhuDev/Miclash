@@ -23,7 +23,8 @@ public class MainActivity extends Activity {
     JSONObject profile;
     SharedPreferences prefs;
     int bg,ink,paper,blue,gray,well,red,tab,mode,seen=-1;
-    boolean busy;
+    boolean busy,checkSpace,checkVersion;
+    final Updates updates=new Updates(this);
     LinearLayout page;
     TextView clock,traffic,progress;
     PolicyPage policy;
@@ -119,6 +120,14 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("tab",tab);}
     final Runnable tick=new Runnable(){public void run(){
         if(seen!=phase||profile!=Vault.cached||(busy!=loading&&Vault.ready)){busy=loading;reload();}
+        if(checkVersion&&Vault.ready&&!busy&&hasWindowFocus()){
+            checkVersion=false;
+            updates.check(false);
+        }
+        if(checkSpace&&Vault.ready&&!busy&&phase==IDLE&&hasWindowFocus()){
+            checkSpace=false;
+            if(profile!=null&&profile.has("space"))new PersonalSpace(MainActivity.this).checkOnOpen(profile);
+        }
         if(progress!=null&&loading)progress.setText(stage+" · "+Math.max(0,(SystemClock.elapsedRealtime()-importStart)/1000)+" 秒");
         if(phase==CONNECTED&&!measuring&&tab<2){
             measuring=true;io.execute(()->{try{
@@ -140,7 +149,7 @@ public class MainActivity extends Activity {
         handler.postDelayed(this,phase==STARTING||phase==STOPPING?220:850);
     }};
     static volatile boolean loading;
-    @Override protected void onResume(){super.onResume();handler.post(tick);}
+    @Override protected void onResume(){super.onResume();checkVersion=checkSpace=true;handler.post(tick);}
     @Override protected void onPause(){handler.removeCallbacks(tick);super.onPause();}
     void render(){
         int oldTab = displayedTab;
@@ -196,7 +205,7 @@ public class MainActivity extends Activity {
         else if(profile==null)addMenu();else authorize();
     }
     void addMenu(){
-        new AlertDialog.Builder(this).setTitle("添加配置").setItems(new String[]{"订阅链接","本地文件"},(d,i)->{if(i==0)editor();else tools.chooseFile();}).show();
+        new AlertDialog.Builder(this).setTitle("添加配置").setItems(new String[]{"订阅链接","本地文件","从个人空间导入"},(d,i)->{if(i==0)editor();else if(i==1)tools.chooseFile();else new PersonalSpace(this).open();}).show();
     }
     void config(){
         if(profile==null){
@@ -249,20 +258,40 @@ public class MainActivity extends Activity {
             if(q!=null&&q.optLong("expire")>0)card.addView(label("到期 "+java.text.DateFormat.getDateInstance().format(new Date(q.optLong("expire")*1000L)),13,gray));
             TextView updated=label((on?"使用中  ·  ":"")+"更新于 "+java.text.DateFormat.getDateTimeInstance(3,3).format(new Date(entry.optLong("updated"))),13,gray);
             updated.setPadding(0,dp(7),0,0);card.addView(updated);
+            if(entry.has("space")){
+                String url=entry.optString("url");
+                boolean auto=prefs.getBoolean("auto."+url,false),failed=prefs.getBoolean("failed."+url,false);
+                String status=auto?"自动同步":"手动同步";
+                long checked=prefs.getLong("checked."+url,0);
+                if(failed)status+=" · 同步失败，请重试";
+                else if(checked>0)status+=" · 已检查 "+java.text.DateFormat.getDateTimeInstance(3,3).format(new Date(checked));
+                card.addView(label("个人空间 · "+status,13,failed?red:blue));
+            }
             card.setOnClickListener(v->{if(on)profileMenu(entry);else tools.activate(entry);});space(12);
         }
         floating("＋  添加配置",this::addMenu);
     }
     void profileMenu(JSONObject entry){
         if(entry!=profile){new AlertDialog.Builder(this).setTitle(entry.optString("title")).setPositiveButton("使用此配置",(d,i)->tools.activate(entry)).setNegativeButton("取消",null).show();return;}
-        ArrayList<String> options=new ArrayList<>();if(!entry.optString("url").startsWith("local:"))options.add("更新订阅");options.add("策略组");options.add("分流规则");options.add("删除配置");
+        ArrayList<String> options=new ArrayList<>();if(!entry.optString("url").startsWith("local:"))options.add("更新订阅");
+        if(entry.has("space")){
+            options.add("立即同步个人空间");
+            options.add(prefs.getBoolean("auto."+entry.optString("url"),false)?"关闭自动同步":"开启自动同步");
+        }
+        options.add("策略组");options.add("分流规则");options.add("删除配置");
         new AlertDialog.Builder(this).setTitle(entry.optString("title")).setItems(options.toArray(new String[0]),(d,i)->{
             switch(options.get(i)){case "更新订阅":if(editable())download(entry.optString("url"),entry.optString("title"));break;
+            case "立即同步个人空间":new PersonalSpace(this).sync(entry);break;
+            case "关闭自动同步":case "开启自动同步":new PersonalSpace(this).toggle(entry);break;
             case "策略组":choose();break;case "分流规则":tools.rules();break;
-            default:if(editable())new AlertDialog.Builder(this).setTitle("删除当前配置？").setNegativeButton("取消",null).setPositiveButton("删除",(x,w)->{begin("正在删除配置");io.execute(()->{try{Vault.delete(this);}catch(Exception e){handler.post(()->toast("删除失败"));}handler.post(()->{loading=busy=false;reload();});});}).show();}
+            default:if(editable())new AlertDialog.Builder(this).setTitle("删除当前配置？").setNegativeButton("取消",null).setPositiveButton("删除",(x,w)->{begin("正在删除配置");io.execute(()->{try{Vault.delete(this);
+                String url=entry.optString("url");
+                prefs.edit().remove("auto."+url).remove("attempt."+url).remove("checked."+url).remove("failed."+url).apply();
+            }catch(Exception e){handler.post(()->toast("删除失败"));}handler.post(()->{loading=busy=false;reload();});});}).show();}
         }).show();
     }
     void settings(){
+        note("账户");row(group(),R.drawable.ic_lock_key,"个人空间","配对与同步",()->new PersonalSpace(this).open());space(12);
         note("网络工具");LinearLayout b=group();row(b,R.drawable.ic_lightning,"连接","查看当前连接数据",tools::connections);row(b,R.drawable.ic_list_bullets,"规则","查看或修改分流规则",tools::rules);space(12);note("设置");b=group();row(b,R.drawable.ic_shield_check,"网络范围","系统 VPN · IPv4",null);
         row(b,R.drawable.ic_list_bullets,"分应用代理",prefs.getStringSet("bypass",Collections.emptySet()).size()+" 个应用直连",tools::applications);
 
@@ -273,14 +302,15 @@ public class MainActivity extends Activity {
             }).setNegativeButton("取消",null).show();
         });
         note("可在系统快捷设置中添加Miclash开关。首次连接需允许 Android 创建 VPN。Miclash自身的请求不进入 VPN，避免循环转发。此版本未开启 IPv6。");
-        space(12);b=group();row(b,R.drawable.ic_info,"关于Miclash","2.0.0",this::about);
+        space(12);b=group();row(b,R.drawable.ic_arrows_clockwise,"检查更新","2.1.0-beta4",updates::options);
+        row(b,R.drawable.ic_info,"关于 Miclash","",this::about);
         row(b,R.drawable.ic_book_open,"开源许可","",()->{
             StringBuilder s=new StringBuilder();
             try{for(String f:new String[]{"Map.txt","Phosphor.txt","GPL.txt"})try(java.io.InputStream in=getAssets().open(f);Scanner sc=new Scanner(in,"UTF-8")){sc.useDelimiter("\\A");s.append(sc.next()).append("\n\n");}alert("开源许可",s.toString());}catch(Exception ex){toast("无法打开许可");}
         });
         note("自动选择会通过候选节点访问 Apple 的网络检测页。只导入你信任的订阅，服务商可能看到连接目标。");
     }
-    void about(){alert("Miclash 2.0.0","基于 Mihomo 1.19.34。支持 Clash 内联节点与通用订阅，可导入手选、自动测速、故障转移和负载均衡组。支持常用域名、IP 网段和 MATCH 规则。外部规则集、地理库和脚本不会加载。\n\n已连接时可以切换模式和手动组，新连接使用新策略。");}
+    void about(){alert("Miclash 2.1.0-beta4","基于 Mihomo 1.19.34。支持 Clash 内联节点与通用订阅，可导入手选、自动测速、故障转移和负载均衡组。支持常用域名、IP 网段和 MATCH 规则。外部规则集、地理库和脚本不会加载。\n\n已连接时可以切换模式和手动组，新连接使用新策略。");}
     void choose(){if(profile==null){editor();return;}tab=1;render();}
     void editor(){
         if(!editable())return;

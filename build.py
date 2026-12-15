@@ -30,7 +30,7 @@ os.environ['ORBIT_PASSWORD']=password.read_text().strip()
 if not key.exists():
     run('keytool','-genkeypair','-alias','orbit','-keystore',key,'-storetype','PKCS12','-storepass:env','ORBIT_PASSWORD','-keyalg','RSA','-keysize','3072','-validity','10000','-dname','CN=Orbit Android')
 emulator='--emulator' in sys.argv
-apk=out/('orbit-test.apk' if emulator else 'Miclash-2.0.0-arm64.apk')
+apk=out/('orbit-test.apk' if emulator else 'Miclash-2.1.0-beta4-arm64.apk')
 with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
     p=Path(tmp)
     for d in ['src','classes','dex']:(p/d).mkdir()

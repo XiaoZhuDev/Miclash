@@ -38,15 +38,41 @@ final class Vault {
         return new AtomicFile(new File(context.getNoBackupFilesDir(), "orbit.bin"));
     }
     private static SecretKey key(boolean create) throws Exception {
+        return key(ALIAS,create);
+    }
+    private static SecretKey key(String alias,boolean create) throws Exception {
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
-        if (ks.containsAlias(ALIAS)) return (SecretKey)ks.getKey(ALIAS,null);
+        if (ks.containsAlias(alias)) return (SecretKey)ks.getKey(alias,null);
         if (!create) throw new IllegalStateException("Missing key");
         KeyGenerator gen=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
-        gen.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+        gen.init(new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
             .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
         return gen.generateKey();
+    }
+    private static final String ACCOUNT = "miclash.account.v1";
+    private static AtomicFile accountFile(Context c){
+        return new AtomicFile(new File(c.getNoBackupFilesDir(),"account.bin"));
+    }
+    static synchronized void forgetAccount(Context c){accountFile(c).delete();}
+    static synchronized void link(Context c,JSONObject login) throws Exception {
+        Cipher cipher=Cipher.getInstance(ALG);
+        cipher.init(Cipher.ENCRYPT_MODE,key(ACCOUNT,true));
+        byte[] buf=cipher.doFinal(login.toString().getBytes(StandardCharsets.UTF_8));
+        AtomicFile f=accountFile(c);
+        FileOutputStream out=f.startWrite();
+        try{out.write(cipher.getIV());out.write(buf);f.finishWrite(out);}
+        catch(Exception e){f.failWrite(out);throw e;}
+    }
+    static synchronized JSONObject account(Context c) throws Exception {
+        AtomicFile f=accountFile(c);
+        if(!f.getBaseFile().exists()&&!new File(f.getBaseFile().getPath()+".bak").exists())return null;
+        byte[] buf=f.readFully();
+        if(buf.length<28)throw new IllegalStateException();
+        Cipher cipher=Cipher.getInstance(ALG);
+        cipher.init(Cipher.DECRYPT_MODE,key(ACCOUNT,false),new GCMParameterSpec(128,Arrays.copyOf(buf,12)));
+        return new JSONObject(new String(cipher.doFinal(buf,12,buf.length-12),StandardCharsets.UTF_8));
     }
     static synchronized JSONObject read(Context context) throws Exception {
         AtomicFile f=file(context);
